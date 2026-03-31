@@ -1,0 +1,1062 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no, viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<title>Elevator Explorer v1.2</title>
+<style>
+  * { margin: 0; padding: 0; box-sizing: border-box; -webkit-tap-highlight-color: transparent; user-select: none; -webkit-user-select: none; }
+  html, body {
+    height: 100%; width: 100%; overflow: hidden;
+    font-family: -apple-system, BlinkMacSystemFont, 'SF Pro Rounded', 'Helvetica Neue', sans-serif;
+    touch-action: manipulation;
+  }
+
+  /* ===== SETTINGS OVERLAY ===== */
+  #settings-overlay {
+    position: fixed; inset: 0; z-index: 1000;
+    background: rgba(0,0,0,0.7);
+    display: flex; align-items: center; justify-content: center;
+    backdrop-filter: blur(8px); -webkit-backdrop-filter: blur(8px);
+  }
+  #settings-overlay.hidden { display: none; }
+  .settings-card {
+    background: #fff; border-radius: 24px;
+    padding: 32px; width: 90%; max-width: 420px;
+    box-shadow: 0 20px 60px rgba(0,0,0,0.3);
+    max-height: 90vh; overflow-y: auto;
+  }
+  .settings-card h2 { font-size: 24px; font-weight: 800; margin-bottom: 6px; color: #333; }
+  .settings-card .subtitle { font-size: 14px; color: #888; margin-bottom: 24px; }
+  .setting-group { margin-bottom: 20px; }
+  .setting-group label { display: block; font-size: 14px; font-weight: 600; color: #555; margin-bottom: 10px; }
+  .floor-picker { display: flex; gap: 8px; flex-wrap: wrap; }
+  .floor-pick-btn {
+    width: 48px; height: 48px; border-radius: 12px;
+    border: 2px solid #ddd; background: #f8f8f8;
+    font-size: 18px; font-weight: 700; color: #555;
+    cursor: pointer; transition: all 0.2s;
+  }
+  .floor-pick-btn.selected { background: #C8A84E; border-color: #C8A84E; color: #fff; transform: scale(1.05); }
+  .toggle-row { display: flex; align-items: center; justify-content: space-between; padding: 10px 0; }
+  .toggle-row span { font-size: 15px; color: #333; }
+  .toggle-switch {
+    width: 52px; height: 30px; border-radius: 15px;
+    background: #ccc; position: relative; cursor: pointer; transition: background 0.3s;
+    flex-shrink: 0;
+  }
+  .toggle-switch.on { background: #4CAF50; }
+  .toggle-switch::after {
+    content: ''; position: absolute; width: 26px; height: 26px; border-radius: 13px;
+    background: #fff; top: 2px; left: 2px; transition: transform 0.3s;
+    box-shadow: 0 1px 3px rgba(0,0,0,0.2);
+  }
+  .toggle-switch.on::after { transform: translateX(22px); }
+  .setting-hint { font-size: 11px; color: #999; margin-top: 3px; }
+  .start-btn {
+    width: 100%; padding: 16px; border: none; border-radius: 16px;
+    background: linear-gradient(135deg, #C8A84E, #A08030);
+    color: #fff; font-size: 18px; font-weight: 700;
+    cursor: pointer; margin-top: 12px;
+    box-shadow: 0 4px 15px rgba(200,168,78,0.4); transition: transform 0.15s;
+  }
+  .start-btn:active { transform: scale(0.97); }
+
+  /* ===== MAIN APP ===== */
+  #app {
+    height: 100%; width: 100%;
+    display: none; flex-direction: column;
+    background: linear-gradient(180deg, #D4C5A9 0%, #C2B08A 30%, #B8A47A 100%);
+    position: relative;
+  }
+  #app.active { display: flex; }
+  #app::before {
+    content: ''; position: absolute; inset: 0;
+    background:
+      repeating-linear-gradient(90deg, rgba(255,255,255,0.03) 0px, rgba(255,255,255,0.03) 1px, transparent 1px, transparent 60px),
+      repeating-linear-gradient(0deg, rgba(0,0,0,0.02) 0px, rgba(0,0,0,0.02) 1px, transparent 1px, transparent 60px);
+    pointer-events: none; z-index: 0;
+  }
+  .gear-btn {
+    position: absolute; top: max(12px, env(safe-area-inset-top)); right: 16px;
+    width: 36px; height: 36px; border-radius: 18px;
+    border: none; background: rgba(0,0,0,0.15);
+    color: rgba(0,0,0,0.4); font-size: 18px; cursor: pointer; z-index: 50;
+  }
+
+  .elevator-scene {
+    flex: 1; display: flex; flex-direction: column;
+    align-items: center; justify-content: center;
+    position: relative; z-index: 1;
+    padding: 16px;
+    padding-top: max(16px, env(safe-area-inset-top));
+    padding-bottom: max(16px, env(safe-area-inset-bottom));
+  }
+
+  /* === FLOOR INDICATOR === */
+  .floor-indicator {
+    background: linear-gradient(180deg, #1a1a1a, #2a2a2a);
+    border-radius: 16px; padding: 6px 32px 8px;
+    margin-bottom: 10px; text-align: center;
+    border: 2px solid #444;
+    box-shadow: 0 4px 20px rgba(0,0,0,0.3), inset 0 1px 0 rgba(255,255,255,0.05);
+    min-width: 180px; position: relative;
+  }
+  .floor-indicator .arrow-zone {
+    display: flex; align-items: center; justify-content: center; gap: 16px;
+  }
+  .floor-indicator .arrow { font-size: 16px; color: #555; transition: all 0.3s; }
+  .floor-indicator .arrow.active-up { color: #4CAF50; text-shadow: 0 0 10px #4CAF50; }
+  .floor-indicator .arrow.active-down { color: #FF5722; text-shadow: 0 0 10px #FF5722; }
+  .floor-indicator .floor-num {
+    font-size: 52px; font-weight: 800;
+    color: #FF6B35;
+    font-family: 'Courier New', 'SF Mono', monospace;
+    text-shadow: 0 0 25px rgba(255,107,53,0.6);
+    line-height: 1; min-width: 60px; transition: all 0.3s;
+  }
+  .floor-indicator .direction-text {
+    font-size: 10px; color: #555; letter-spacing: 2px; text-transform: uppercase;
+    margin-top: 2px; height: 14px; transition: all 0.3s;
+  }
+  .floor-indicator .direction-text.going-up { color: #4CAF50; }
+  .floor-indicator .direction-text.going-down { color: #FF5722; }
+  .floor-indicator .direction-text.doors-msg { color: #C8A84E; }
+
+  /* === ELEVATOR DOORS === */
+  .elevator-frame {
+    position: relative;
+    width: min(82vw, 380px);
+    aspect-ratio: 3 / 4;
+    max-height: 48vh;
+    border-radius: 6px; overflow: hidden;
+    border: 6px solid #888;
+    border-image: linear-gradient(180deg, #aaa, #777, #999) 1;
+    box-shadow: 0 8px 40px rgba(0,0,0,0.3), inset 0 0 0 2px rgba(0,0,0,0.2);
+  }
+  .elevator-interior {
+    position: absolute; inset: 0;
+    background: linear-gradient(180deg, #F0E4CC 0%, #E0D0B0 40%, #D5C5A0 100%);
+    display: flex; flex-direction: column;
+    align-items: center; justify-content: center;
+    overflow: hidden;
+  }
+  .interior-back-wall {
+    position: absolute; inset: 0;
+    background: linear-gradient(180deg, rgba(0,0,0,0) 0%, rgba(0,0,0,0.05) 100%);
+  }
+  .handrail {
+    position: absolute; left: 8%; right: 8%; top: 55%;
+    height: 4px; background: linear-gradient(180deg, #C8A84E, #A08030);
+    border-radius: 2px; box-shadow: 0 2px 4px rgba(0,0,0,0.2);
+  }
+  .interior-floor {
+    position: absolute; bottom: 0; left: 0; right: 0; height: 12%;
+    background: linear-gradient(180deg, #8a7a60, #6a5a40);
+  }
+  .interior-ceiling-light {
+    position: absolute; top: 6%; left: 30%; right: 30%; height: 3%;
+    background: rgba(255,240,200,0.5); border-radius: 0 0 50% 50%;
+    box-shadow: 0 4px 30px rgba(255,220,150,0.3);
+  }
+  .interior-number {
+    font-size: 80px; font-weight: 800; color: rgba(0,0,0,0.06);
+    z-index: 1; margin-top: -20%; font-family: 'Courier New', monospace; transition: all 0.5s;
+  }
+
+  /* Floor-passing visual behind closed doors */
+  .floor-lines-container {
+    position: absolute; inset: 0; z-index: 0; overflow: hidden; pointer-events: none;
+  }
+  .floor-lines {
+    position: absolute; left: 0; right: 0; top: 0;
+    height: 200%;
+  }
+  .floor-line {
+    position: absolute; left: 0; right: 0;
+    height: 2px; background: rgba(0,0,0,0.06);
+  }
+  .floor-line-marker {
+    position: absolute; right: 6px;
+    font-size: 12px; font-weight: 700;
+    color: rgba(0,0,0,0.08);
+    font-family: 'Courier New', monospace;
+    transform: translateY(-50%);
+  }
+  @keyframes scrollUp {
+    from { transform: translateY(0); }
+    to { transform: translateY(-50%); }
+  }
+  @keyframes scrollDown {
+    from { transform: translateY(-50%); }
+    to { transform: translateY(0); }
+  }
+  .floor-lines.moving-up { animation: scrollUp var(--scroll-duration, 1s) linear infinite; }
+  .floor-lines.moving-down { animation: scrollDown var(--scroll-duration, 1s) linear infinite; }
+
+  /* Passing-floor callout overlay on doors */
+  .passing-floor-callout {
+    position: absolute; top: 50%; left: 50%;
+    transform: translate(-50%, -50%);
+    z-index: 15; pointer-events: none;
+    font-size: 72px; font-weight: 900;
+    font-family: 'Courier New', monospace;
+    color: rgba(255,107,53,0.0);
+    text-shadow: none;
+    transition: all 0.2s ease-out;
+  }
+  .passing-floor-callout.show {
+    color: rgba(255,107,53,0.35);
+    text-shadow: 0 0 30px rgba(255,107,53,0.15);
+  }
+  .passing-floor-callout.arrived {
+    color: rgba(255,107,53,0.7);
+    text-shadow: 0 0 40px rgba(255,107,53,0.3);
+    font-size: 90px;
+    transition: all 0.4s cubic-bezier(0.34, 1.56, 0.64, 1);
+  }
+
+  .door {
+    position: absolute; top: 0; bottom: 0; width: 50%;
+    transition: transform 1s cubic-bezier(0.4, 0, 0.2, 1);
+    z-index: 10;
+  }
+  .door-left {
+    left: 0;
+    background: linear-gradient(90deg, #A0A0A0 0%, #B8B8B8 40%, #C0C0C0 50%);
+    border-right: 1px solid #888;
+  }
+  .door-right {
+    right: 0;
+    background: linear-gradient(90deg, #C0C0C0 50%, #B8B8B8 60%, #A0A0A0 100%);
+    border-left: 1px solid #888;
+  }
+  .door::after {
+    content: ''; position: absolute; inset: 0;
+    background: repeating-linear-gradient(180deg,
+      rgba(255,255,255,0.03) 0px, rgba(255,255,255,0.03) 1px,
+      rgba(0,0,0,0.02) 1px, rgba(0,0,0,0.02) 2px);
+    pointer-events: none;
+  }
+  .door-left::before {
+    content: ''; position: absolute; right: 8px; top: 45%; width: 3px; height: 10%;
+    background: linear-gradient(90deg, #999, #bbb); border-radius: 2px;
+  }
+  .door-right::before {
+    content: ''; position: absolute; left: 8px; top: 45%; width: 3px; height: 10%;
+    background: linear-gradient(90deg, #bbb, #999); border-radius: 2px;
+  }
+  .door-gap {
+    position: absolute; top: 0; bottom: 0; left: 50%;
+    width: 2px; margin-left: -1px;
+    background: rgba(0,0,0,0.3); z-index: 11; transition: opacity 0.3s;
+  }
+  .doors-open .door-left { transform: translateX(-95%); }
+  .doors-open .door-right { transform: translateX(95%); }
+  .doors-open .door-gap { opacity: 0; }
+
+  /* === CALL PANEL === */
+  .call-panel {
+    margin-top: 14px;
+    background: linear-gradient(180deg, #555, #3a3a3a);
+    border-radius: 20px; padding: 16px 14px;
+    display: flex; flex-direction: column; align-items: center; gap: 10px;
+    box-shadow: 0 6px 25px rgba(0,0,0,0.4), inset 0 1px 0 rgba(255,255,255,0.08), 0 0 0 3px #2a2a2a;
+    width: min(82vw, 380px);
+  }
+  /* Buttons flow left-to-right, wrapping, starting with 0 */
+  .floor-buttons {
+    display: flex; flex-wrap: wrap; justify-content: center;
+    gap: 10px; width: 100%;
+  }
+  .floor-btn {
+    width: 62px; height: 62px; border-radius: 50%;
+    border: 3px solid #666;
+    background: radial-gradient(circle at 38% 38%, #505050, #353535);
+    color: #ccc; font-size: 28px; font-weight: 800;
+    cursor: pointer; position: relative; transition: all 0.15s;
+    display: flex; align-items: center; justify-content: center;
+    box-shadow: 0 4px 10px rgba(0,0,0,0.5), inset 0 1px 0 rgba(255,255,255,0.1), inset 0 -1px 0 rgba(0,0,0,0.3);
+    flex-shrink: 0;
+  }
+  .floor-btn:active { transform: scale(0.9); box-shadow: 0 1px 4px rgba(0,0,0,0.5), inset 0 2px 4px rgba(0,0,0,0.3); }
+  .floor-btn.lit {
+    border-color: #FFD700;
+    background: radial-gradient(circle at 38% 38%, #7a6520, #5a4a10);
+    color: #FFD700;
+    box-shadow: 0 0 20px rgba(255,215,0,0.5), 0 0 40px rgba(255,215,0,0.2), inset 0 1px 0 rgba(255,255,255,0.15);
+  }
+  .floor-btn.current-floor {
+    border-color: #FF6B35; color: #FF6B35;
+    box-shadow: 0 0 12px rgba(255,107,53,0.3), inset 0 1px 0 rgba(255,255,255,0.1);
+  }
+  /* Floor 0 / Lobby button special style */
+  .floor-btn.lobby-btn {
+    font-size: 12px; font-weight: 700; letter-spacing: 0.5px;
+  }
+
+  /* === DOORBELL ROW === */
+  .doorbell-row {
+    display: flex; align-items: center; gap: 12px; width: 100%; padding: 0 4px;
+  }
+  .doorbell-divider { flex: 1; height: 1px; background: linear-gradient(90deg, transparent, rgba(255,255,255,0.15), transparent); }
+  .doorbell {
+    width: 52px; height: 52px; border-radius: 50%;
+    border: 3px solid #666;
+    background: radial-gradient(circle at 38% 38%, #505050, #353535);
+    cursor: pointer; position: relative;
+    display: flex; align-items: center; justify-content: center;
+    transition: all 0.2s;
+    box-shadow: 0 4px 10px rgba(0,0,0,0.5), inset 0 1px 0 rgba(255,255,255,0.1);
+  }
+  .doorbell:active { transform: scale(0.9); }
+  .doorbell-icon {
+    width: 18px; height: 16px; border: 3px solid #888;
+    border-radius: 9px 9px 0 0; position: relative; transition: border-color 0.3s;
+  }
+  .doorbell-icon::after {
+    content: ''; position: absolute; bottom: -6px; left: 50%; transform: translateX(-50%);
+    width: 6px; height: 6px; border-radius: 50%; background: #888; transition: background 0.3s;
+  }
+  .doorbell.state-idle .doorbell-icon { border-color: #888; }
+  .doorbell.state-idle .doorbell-icon::after { background: #888; }
+  .doorbell.state-called { border-color: #FFD700; box-shadow: 0 0 20px rgba(255,215,0,0.4), inset 0 1px 0 rgba(255,255,255,0.15); }
+  .doorbell.state-called .doorbell-icon { border-color: #FFD700; }
+  .doorbell.state-called .doorbell-icon::after { background: #FFD700; }
+  .doorbell.state-arrived { border-color: #4CAF50; box-shadow: 0 0 20px rgba(76,175,80,0.5), inset 0 1px 0 rgba(255,255,255,0.15); }
+  .doorbell.state-arrived .doorbell-icon { border-color: #4CAF50; }
+  .doorbell.state-arrived .doorbell-icon::after { background: #4CAF50; }
+  .doorbell.state-moving { border-color: #FF6B35; box-shadow: 0 0 15px rgba(255,107,53,0.4); animation: bellPulse 1s ease-in-out infinite; }
+  .doorbell.state-moving .doorbell-icon { border-color: #FF6B35; }
+  .doorbell.state-moving .doorbell-icon::after { background: #FF6B35; }
+  @keyframes bellPulse {
+    0%, 100% { box-shadow: 0 0 15px rgba(255,107,53,0.3); }
+    50% { box-shadow: 0 0 25px rgba(255,107,53,0.6); }
+  }
+
+  .door-btns { display: flex; gap: 8px; }
+  .door-btn {
+    width: 50px; height: 40px; border-radius: 10px;
+    border: 2px solid #666;
+    background: radial-gradient(circle at 38% 38%, #484848, #333);
+    color: #aaa; cursor: pointer; display: flex; align-items: center; justify-content: center;
+    transition: all 0.15s; box-shadow: 0 3px 8px rgba(0,0,0,0.4);
+  }
+  .door-btn:active { transform: scale(0.9); }
+  .door-btn svg { width: 22px; height: 22px; }
+
+  /* ===== BUG OVERLAY ===== */
+  .bug-overlay {
+    position: fixed; inset: 0; z-index: 500;
+    background: rgba(0,0,0,0.85);
+    display: flex; align-items: center; justify-content: center;
+    backdrop-filter: blur(5px); -webkit-backdrop-filter: blur(5px);
+    opacity: 0; pointer-events: none; transition: opacity 0.4s;
+  }
+  .bug-overlay.show { opacity: 1; pointer-events: auto; }
+  .bug-card {
+    background: #fff; border-radius: 28px; padding: 32px; width: 85%; max-width: 380px;
+    text-align: center; transform: scale(0.9); transition: transform 0.4s cubic-bezier(0.34, 1.56, 0.64, 1);
+  }
+  .bug-overlay.show .bug-card { transform: scale(1); }
+  .bug-card h3 { font-size: 20px; color: #333; margin-bottom: 4px; }
+  .bug-card .floor-arrived { font-size: 72px; font-weight: 800; color: #C8A84E; margin: 8px 0; font-family: 'Courier New', monospace; }
+  .bug-card .bug-display { font-size: 42px; margin: 16px 0; line-height: 1.4; min-height: 60px; }
+  .bug-card .bug-display .bug-item { display: inline-block; animation: bugPop 0.3s cubic-bezier(0.34, 1.56, 0.64, 1) both; }
+  @keyframes bugPop { from { transform: scale(0) rotate(-20deg); opacity: 0; } to { transform: scale(1) rotate(0deg); opacity: 1; } }
+  .bug-card .count-text { font-size: 18px; color: #666; margin-top: 8px; }
+  .bug-card .count-text strong { color: #4CAF50; font-size: 28px; }
+  .bug-dismiss {
+    margin-top: 20px; padding: 14px 40px; border: none; border-radius: 16px;
+    background: linear-gradient(135deg, #C8A84E, #A08030);
+    color: #fff; font-size: 17px; font-weight: 700; cursor: pointer;
+    box-shadow: 0 4px 15px rgba(200,168,78,0.4);
+  }
+
+  /* ===== CONFETTI ===== */
+  .confetti-container { position: fixed; inset: 0; pointer-events: none; z-index: 999; }
+  .confetti { position: absolute; animation: confettiFall 1.8s ease-out forwards; }
+  @keyframes confettiFall {
+    0% { transform: translateY(-20px) rotate(0deg) scale(1); opacity: 1; }
+    100% { transform: translateY(100vh) rotate(900deg) scale(0.5); opacity: 0; }
+  }
+
+  /* ===== RESPONSIVE ===== */
+  @media (max-height: 650px) {
+    .floor-indicator .floor-num { font-size: 38px; }
+    .floor-indicator { padding: 3px 20px 5px; margin-bottom: 6px; }
+    .elevator-frame { max-height: 38vh; }
+    .call-panel { padding: 10px; gap: 8px; margin-top: 8px; }
+    .floor-btn { width: 50px; height: 50px; font-size: 22px; }
+    .floor-btn.lobby-btn { font-size: 10px; }
+    .doorbell { width: 42px; height: 42px; }
+    .passing-floor-callout { font-size: 56px; }
+    .passing-floor-callout.arrived { font-size: 70px; }
+  }
+  @media (min-width: 768px) {
+    .floor-btn { width: 72px; height: 72px; font-size: 32px; }
+    .floor-btn.lobby-btn { font-size: 13px; }
+    .elevator-frame { width: min(70vw, 440px); }
+    .call-panel { width: min(70vw, 440px); }
+  }
+</style>
+</head>
+<body>
+
+<!-- SETTINGS -->
+<div id="settings-overlay">
+  <div class="settings-card">
+    <h2>Elevator Explorer</h2>
+    <p class="subtitle">Help little learners count with a fun elevator ride!</p>
+    <div class="setting-group">
+      <label>How many floors? (plus lobby)</label>
+      <div class="floor-picker" id="floor-picker"></div>
+    </div>
+    <div class="setting-group">
+      <div class="toggle-row">
+        <span>Bug counting mode</span>
+        <div class="toggle-switch" id="bug-toggle" onclick="toggleBugMode()"></div>
+      </div>
+      <p class="setting-hint">Count bugs when arriving at each floor</p>
+    </div>
+    <div class="setting-group">
+      <div class="toggle-row">
+        <span>Voice announcements</span>
+        <div class="toggle-switch on" id="voice-toggle" onclick="toggleVoice()"></div>
+      </div>
+      <p class="setting-hint">Says "Going up!", "Doors closing!", "Floor 3!"</p>
+    </div>
+    <button class="start-btn" onclick="startApp()">Let's Ride!</button>
+  </div>
+</div>
+
+<!-- MAIN APP -->
+<div id="app">
+  <button class="gear-btn" onclick="showSettings()">&#9881;</button>
+  <div class="elevator-scene">
+    <div class="floor-indicator">
+      <div class="arrow-zone">
+        <span class="arrow" id="arrow-up">&#9650;</span>
+        <div>
+          <div class="floor-num" id="display-num">0</div>
+          <div class="direction-text" id="direction-text">Lobby</div>
+        </div>
+        <span class="arrow" id="arrow-down">&#9660;</span>
+      </div>
+    </div>
+
+    <div class="elevator-frame" id="elevator-frame">
+      <div class="elevator-interior">
+        <div class="interior-back-wall"></div>
+        <div class="interior-ceiling-light"></div>
+        <div class="floor-lines-container">
+          <div class="floor-lines" id="floor-lines"></div>
+        </div>
+        <div class="interior-number" id="interior-number">0</div>
+        <div class="handrail"></div>
+        <div class="interior-floor"></div>
+      </div>
+      <!-- Passing floor number callout on the doors -->
+      <div class="passing-floor-callout" id="passing-callout"></div>
+      <div class="door door-left"></div>
+      <div class="door door-right"></div>
+      <div class="door-gap"></div>
+    </div>
+
+    <div class="call-panel">
+      <div class="floor-buttons" id="floor-buttons"></div>
+      <div class="doorbell-row">
+        <div class="doorbell-divider"></div>
+        <div class="door-btns">
+          <button class="door-btn" onclick="manualOpenDoors()" title="Open">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5">
+              <path d="M5 4 L2 12 L5 20"/><path d="M19 4 L22 12 L19 20"/>
+              <line x1="9" y1="4" x2="9" y2="20"/><line x1="15" y1="4" x2="15" y2="20"/>
+            </svg>
+          </button>
+        </div>
+        <div class="doorbell" id="doorbell" onclick="ringDoorbell()">
+          <div class="doorbell-icon"></div>
+        </div>
+        <div class="door-btns">
+          <button class="door-btn" onclick="manualCloseDoors()" title="Close">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5">
+              <path d="M2 4 L5 12 L2 20"/><path d="M22 4 L19 12 L22 20"/>
+              <line x1="9" y1="4" x2="9" y2="20"/><line x1="15" y1="4" x2="15" y2="20"/>
+            </svg>
+          </button>
+        </div>
+        <div class="doorbell-divider"></div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- BUG OVERLAY -->
+<div class="bug-overlay" id="bug-overlay">
+  <div class="bug-card">
+    <h3>You arrived at floor</h3>
+    <div class="floor-arrived" id="bug-floor-num">1</div>
+    <div class="bug-display" id="bug-display"></div>
+    <div class="count-text" id="bug-count-text"></div>
+    <button class="bug-dismiss" onclick="dismissBugOverlay()">Keep Exploring!</button>
+  </div>
+</div>
+
+<div class="confetti-container" id="confetti-container"></div>
+
+<script>
+// ===== STATE =====
+let maxFloors = 5;
+let bugMode = false;
+let voiceEnabled = true;
+let currentFloor = 0; // 0 = lobby
+let targetFloor = null;
+let isMoving = false;
+let doorsAreOpen = true;
+let autoCloseTimer = null;
+let inactivityTimer = null;
+const AUTO_CLOSE_DELAY = 4000;
+const INACTIVITY_TIMEOUT = 10 * 60 * 1000; // 10 minutes
+
+const FLOOR_WORDS = ['lobby', 'one', 'two', 'three', 'four', 'five', 'six', 'seven', 'eight', 'nine', 'ten',
+  'eleven', 'twelve', 'thirteen', 'fourteen', 'fifteen', 'sixteen', 'seventeen', 'eighteen', 'nineteen', 'twenty'];
+
+const BUG_SETS = [
+  { emoji: '\u{1F41E}', name: 'ladybugs' },
+  { emoji: '\u{1F41C}', name: 'ants' },
+  { emoji: '\u{1F98B}', name: 'butterflies' },
+  { emoji: '\u{1F41D}', name: 'bees' },
+  { emoji: '\u{1F41B}', name: 'caterpillars' },
+  { emoji: '\u{1FAB2}', name: 'beetles' },
+  { emoji: '\u{1F997}', name: 'crickets' },
+  { emoji: '\u{1FAB3}', name: 'cockroaches' },
+  { emoji: '\u{1F99F}', name: 'mosquitoes' },
+  { emoji: '\u{1FAB0}', name: 'flies' },
+];
+
+// ===== INACTIVITY AUTO-REFRESH =====
+function resetInactivityTimer() {
+  if (inactivityTimer) clearTimeout(inactivityTimer);
+  inactivityTimer = setTimeout(() => {
+    // Reload the app back to settings screen
+    window.location.reload();
+  }, INACTIVITY_TIMEOUT);
+}
+
+// Track all user interactions
+['touchstart', 'mousedown', 'click'].forEach(evt => {
+  document.addEventListener(evt, resetInactivityTimer, { passive: true });
+});
+
+// ===== AUDIO =====
+let audioCtx = null;
+function getAudioCtx() {
+  if (!audioCtx) audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+  if (audioCtx.state === 'suspended') audioCtx.resume();
+  return audioCtx;
+}
+
+function playDing() {
+  try {
+    const ctx = getAudioCtx(); const t = ctx.currentTime;
+    [830, 1100].forEach((freq, i) => {
+      const osc = ctx.createOscillator(); const gain = ctx.createGain();
+      osc.connect(gain); gain.connect(ctx.destination);
+      osc.type = 'sine'; osc.frequency.value = freq;
+      gain.gain.setValueAtTime(0.25, t + i * 0.15);
+      gain.gain.exponentialRampToValueAtTime(0.001, t + i * 0.15 + 0.6);
+      osc.start(t + i * 0.15); osc.stop(t + i * 0.15 + 0.6);
+    });
+  } catch(e) {}
+}
+
+function playButtonClick() {
+  try {
+    const ctx = getAudioCtx(); const t = ctx.currentTime;
+    const osc = ctx.createOscillator(); const gain = ctx.createGain();
+    osc.connect(gain); gain.connect(ctx.destination);
+    osc.type = 'sine'; osc.frequency.value = 500;
+    gain.gain.setValueAtTime(0.12, t);
+    gain.gain.exponentialRampToValueAtTime(0.001, t + 0.1);
+    osc.start(t); osc.stop(t + 0.1);
+  } catch(e) {}
+}
+
+function playDoorbellRing() {
+  try {
+    const ctx = getAudioCtx(); const t = ctx.currentTime;
+    [659, 523].forEach((freq, i) => {
+      const osc = ctx.createOscillator(); const gain = ctx.createGain();
+      osc.connect(gain); gain.connect(ctx.destination);
+      osc.type = 'sine'; osc.frequency.value = freq;
+      gain.gain.setValueAtTime(0.2, t + i * 0.25);
+      gain.gain.exponentialRampToValueAtTime(0.001, t + i * 0.25 + 0.5);
+      osc.start(t + i * 0.25); osc.stop(t + i * 0.25 + 0.5);
+    });
+  } catch(e) {}
+}
+
+function playMoving() {
+  try {
+    const ctx = getAudioCtx(); const t = ctx.currentTime;
+    const osc = ctx.createOscillator(); const gain = ctx.createGain();
+    osc.connect(gain); gain.connect(ctx.destination);
+    osc.type = 'sawtooth'; osc.frequency.value = 75;
+    gain.gain.setValueAtTime(0.04, t);
+    gain.gain.setValueAtTime(0.04, t + 0.8);
+    gain.gain.exponentialRampToValueAtTime(0.001, t + 1.2);
+    osc.start(t); osc.stop(t + 1.2);
+  } catch(e) {}
+}
+
+function playDoorSlide() {
+  try {
+    const ctx = getAudioCtx();
+    const noise = ctx.createBufferSource();
+    const buf = ctx.createBuffer(1, ctx.sampleRate * 0.4, ctx.sampleRate);
+    const d = buf.getChannelData(0);
+    for (let i = 0; i < d.length; i++) d[i] = (Math.random() * 2 - 1) * 0.015 * (1 - i / d.length);
+    noise.buffer = buf;
+    const filt = ctx.createBiquadFilter(); filt.type = 'lowpass'; filt.frequency.value = 500;
+    const gain = ctx.createGain(); gain.gain.value = 0.4;
+    noise.connect(filt); filt.connect(gain); gain.connect(ctx.destination);
+    noise.start();
+  } catch(e) {}
+}
+
+// ===== SPEECH =====
+function speak(text) {
+  if (!voiceEnabled) return;
+  try {
+    const utter = new SpeechSynthesisUtterance(text);
+    utter.rate = 0.85;
+    utter.pitch = 1.1;
+    utter.volume = 0.9;
+    const voices = speechSynthesis.getVoices();
+    const preferred = voices.find(v => v.name.includes('Samantha') || v.name.includes('Karen') || v.name.includes('Daniel'));
+    if (preferred) utter.voice = preferred;
+    speechSynthesis.speak(utter);
+  } catch(e) {}
+}
+
+if ('speechSynthesis' in window) {
+  speechSynthesis.getVoices();
+  speechSynthesis.onvoiceschanged = () => speechSynthesis.getVoices();
+}
+
+// ===== FLOOR DISPLAY HELPERS =====
+function floorDisplayName(f) {
+  return f === 0 ? 'L' : String(f);
+}
+function floorSpokenName(f) {
+  if (f === 0) return 'lobby';
+  return FLOOR_WORDS[f] || String(f);
+}
+
+// ===== FLOOR LINES =====
+function buildFloorLines() {
+  const container = document.getElementById('floor-lines');
+  container.innerHTML = '';
+  const lineSpacing = 50;
+  const numLines = 20;
+  for (let i = 0; i < numLines; i++) {
+    const line = document.createElement('div');
+    line.className = 'floor-line';
+    line.style.top = (i * lineSpacing) + 'px';
+    container.appendChild(line);
+    if (i % 3 === 0 && i > 0) {
+      const marker = document.createElement('div');
+      marker.className = 'floor-line-marker';
+      marker.style.top = (i * lineSpacing) + 'px';
+      marker.textContent = Math.ceil(i / 3);
+      container.appendChild(marker);
+    }
+  }
+  container.style.height = (numLines * lineSpacing) + 'px';
+}
+
+function startFloorScroll(direction, durationPerFloor) {
+  const lines = document.getElementById('floor-lines');
+  lines.className = 'floor-lines';
+  lines.style.setProperty('--scroll-duration', durationPerFloor + 'ms');
+  void lines.offsetWidth;
+  lines.classList.add(direction > 0 ? 'moving-up' : 'moving-down');
+}
+
+function stopFloorScroll() {
+  document.getElementById('floor-lines').className = 'floor-lines';
+}
+
+// ===== PASSING FLOOR CALLOUT =====
+function showPassingFloor(floorNum, isArrival) {
+  const callout = document.getElementById('passing-callout');
+  callout.textContent = floorDisplayName(floorNum);
+  callout.className = 'passing-floor-callout' + (isArrival ? ' arrived' : ' show');
+}
+function hidePassingFloor() {
+  document.getElementById('passing-callout').className = 'passing-floor-callout';
+}
+
+// ===== AUTO-CLOSE TIMER =====
+function startAutoCloseTimer() {
+  clearAutoCloseTimer();
+  autoCloseTimer = setTimeout(() => {
+    if (doorsAreOpen && !isMoving) {
+      speak('Doors closing.');
+      setDirectionText('Doors closing', 'doors-msg');
+      setTimeout(() => closeDoors(), 600);
+    }
+  }, AUTO_CLOSE_DELAY);
+}
+
+function clearAutoCloseTimer() {
+  if (autoCloseTimer) { clearTimeout(autoCloseTimer); autoCloseTimer = null; }
+}
+
+// ===== SETTINGS =====
+function initSettings() {
+  const picker = document.getElementById('floor-picker');
+  picker.innerHTML = '';
+  for (let i = 3; i <= 20; i++) {
+    const btn = document.createElement('button');
+    btn.className = 'floor-pick-btn' + (i === maxFloors ? ' selected' : '');
+    btn.textContent = i;
+    btn.onclick = () => {
+      document.querySelectorAll('.floor-pick-btn').forEach(b => b.classList.remove('selected'));
+      btn.classList.add('selected');
+      maxFloors = i;
+    };
+    picker.appendChild(btn);
+  }
+  document.getElementById('bug-toggle').classList.toggle('on', bugMode);
+  document.getElementById('voice-toggle').classList.toggle('on', voiceEnabled);
+}
+
+function toggleBugMode() {
+  bugMode = !bugMode;
+  document.getElementById('bug-toggle').classList.toggle('on', bugMode);
+}
+function toggleVoice() {
+  voiceEnabled = !voiceEnabled;
+  document.getElementById('voice-toggle').classList.toggle('on', voiceEnabled);
+}
+
+function showSettings() {
+  clearAutoCloseTimer();
+  document.getElementById('settings-overlay').classList.remove('hidden');
+  document.getElementById('app').classList.remove('active');
+  initSettings();
+}
+
+function startApp() {
+  document.getElementById('settings-overlay').classList.add('hidden');
+  document.getElementById('app').classList.add('active');
+  currentFloor = 0; // start at lobby
+  doorsAreOpen = false;
+  isMoving = false;
+  buildButtons();
+  buildFloorLines();
+  updateDisplay();
+  setDirectionText('Lobby');
+  setDoorbellState('idle');
+  hidePassingFloor();
+  document.getElementById('elevator-frame').classList.remove('doors-open');
+  resetInactivityTimer();
+  setTimeout(() => {
+    speak('Doors opening.');
+    setDirectionText('Doors opening', 'doors-msg');
+    setTimeout(() => {
+      openDoors();
+      playDing();
+      speak('Lobby. Welcome!');
+      setDirectionText('Lobby');
+    }, 600);
+  }, 400);
+}
+
+// ===== BUILD BUTTONS (left to right, 0 first) =====
+function buildButtons() {
+  const container = document.getElementById('floor-buttons');
+  container.innerHTML = '';
+  // 0 (Lobby) through maxFloors, left to right
+  for (let f = 0; f <= maxFloors; f++) {
+    const btn = document.createElement('button');
+    btn.className = 'floor-btn' + (f === currentFloor ? ' current-floor' : '');
+    if (f === 0) {
+      btn.textContent = 'L';
+      btn.classList.add('lobby-btn');
+    } else {
+      btn.textContent = f;
+    }
+    btn.dataset.floor = f;
+    btn.onclick = () => goToFloor(f);
+    container.appendChild(btn);
+  }
+}
+
+// ===== DOORBELL =====
+function setDoorbellState(state) {
+  document.getElementById('doorbell').className = 'doorbell state-' + state;
+}
+
+function setDirectionText(text, dirClass) {
+  const el = document.getElementById('direction-text');
+  el.textContent = text;
+  el.className = 'direction-text' + (dirClass ? ' ' + dirClass : '');
+}
+
+function ringDoorbell() {
+  if (isMoving) return;
+  resetInactivityTimer();
+  playDoorbellRing();
+  setDoorbellState('called');
+  if (!doorsAreOpen) {
+    speak('Doors opening.');
+    setDirectionText('Doors opening', 'doors-msg');
+    setTimeout(() => {
+      openDoors();
+      setDoorbellState('arrived');
+      setDirectionText(currentFloor === 0 ? 'Lobby' : 'Floor ' + currentFloor);
+      setTimeout(() => setDoorbellState('idle'), 2000);
+    }, 600);
+  } else {
+    startAutoCloseTimer();
+    setTimeout(() => setDoorbellState('idle'), 1500);
+  }
+}
+
+// ===== ELEVATOR LOGIC =====
+function goToFloor(floor) {
+  if (isMoving) return;
+  resetInactivityTimer();
+  clearAutoCloseTimer();
+
+  if (floor === currentFloor) {
+    playButtonClick();
+    if (!doorsAreOpen) {
+      speak('Doors opening.');
+      setDirectionText('Doors opening', 'doors-msg');
+      setTimeout(() => {
+        openDoors();
+        playDing();
+        setDirectionText(currentFloor === 0 ? 'Lobby' : 'Floor ' + currentFloor);
+      }, 600);
+    }
+    return;
+  }
+
+  playButtonClick();
+  targetFloor = floor;
+
+  const btn = document.querySelector(`.floor-btn[data-floor="${floor}"]`);
+  if (btn) btn.classList.add('lit');
+  setDoorbellState('called');
+
+  // Announce direction
+  const direction = floor > currentFloor ? 1 : -1;
+  const dirWord = direction > 0 ? 'Going up!' : 'Going down!';
+  speak(dirWord);
+  setDirectionText(dirWord, direction > 0 ? 'going-up' : 'going-down');
+
+  // Announce doors closing, then close, then move
+  setTimeout(() => {
+    speak('Doors closing.');
+    setDirectionText('Doors closing', 'doors-msg');
+  }, 800);
+
+  setTimeout(() => {
+    closeDoors(() => {
+      setTimeout(() => {
+        isMoving = true;
+        setDoorbellState('moving');
+        setDirectionText(dirWord, direction > 0 ? 'going-up' : 'going-down');
+
+        document.getElementById('arrow-up').className = 'arrow' + (direction > 0 ? ' active-up' : '');
+        document.getElementById('arrow-down').className = 'arrow' + (direction < 0 ? ' active-down' : '');
+
+        const stepTime = 900;
+
+        startFloorScroll(direction, stepTime);
+        playMoving();
+
+        function animateStep() {
+          currentFloor += direction;
+          updateDisplay();
+          playMoving();
+
+          // Show passing floor number on the doors and speak it
+          const isArrival = (currentFloor === floor);
+          showPassingFloor(currentFloor, isArrival);
+
+          // Speak the passing floor
+          if (!isArrival) {
+            speak(floorSpokenName(currentFloor));
+          }
+
+          if (isArrival) {
+            // ARRIVED
+            stopFloorScroll();
+
+            setTimeout(() => {
+              isMoving = false;
+              document.getElementById('arrow-up').className = 'arrow';
+              document.getElementById('arrow-down').className = 'arrow';
+
+              if (btn) btn.classList.remove('lit');
+              updateButtonHighlights();
+              setDoorbellState('arrived');
+
+              playDing();
+
+              const floorName = currentFloor === 0 ? 'Lobby' : 'Floor ' + floorSpokenName(currentFloor);
+              speak(floorName + '!');
+              setDirectionText(currentFloor === 0 ? 'Lobby' : 'Floor ' + currentFloor);
+
+              setTimeout(() => {
+                speak('Doors opening.');
+                setDirectionText('Doors opening', 'doors-msg');
+                setTimeout(() => {
+                  openDoors();
+                  spawnConfetti();
+                  hidePassingFloor();
+                  setDirectionText(currentFloor === 0 ? 'Lobby' : 'Floor ' + currentFloor);
+                  if (bugMode && currentFloor > 0) {
+                    setTimeout(() => showBugOverlay(currentFloor), 1000);
+                  }
+                  setTimeout(() => setDoorbellState('idle'), 3000);
+                }, 600);
+              }, 300);
+            }, 300);
+          } else {
+            setTimeout(animateStep, stepTime);
+          }
+        }
+
+        setTimeout(animateStep, stepTime);
+      }, 250);
+    });
+  }, 1200);
+}
+
+function updateDisplay() {
+  const display = document.getElementById('display-num');
+  const interior = document.getElementById('interior-number');
+  const displayText = floorDisplayName(currentFloor);
+  display.textContent = displayText;
+  interior.textContent = displayText;
+  display.style.transform = 'scale(1.3)';
+  setTimeout(() => display.style.transform = 'scale(1)', 200);
+}
+
+function updateButtonHighlights() {
+  document.querySelectorAll('.floor-btn').forEach(btn => {
+    btn.classList.toggle('current-floor', parseInt(btn.dataset.floor) === currentFloor);
+  });
+}
+
+function openDoors(callback) {
+  playDoorSlide();
+  document.getElementById('elevator-frame').classList.add('doors-open');
+  doorsAreOpen = true;
+  startAutoCloseTimer();
+  if (callback) setTimeout(callback, 1000);
+}
+
+function closeDoors(callback) {
+  clearAutoCloseTimer();
+  playDoorSlide();
+  document.getElementById('elevator-frame').classList.remove('doors-open');
+  doorsAreOpen = false;
+  if (callback) setTimeout(callback, 1100);
+}
+
+function manualOpenDoors() {
+  if (isMoving) return;
+  resetInactivityTimer();
+  playButtonClick();
+  if (!doorsAreOpen) {
+    speak('Doors opening.');
+    setDirectionText('Doors opening', 'doors-msg');
+    setTimeout(() => {
+      openDoors();
+      setDirectionText(currentFloor === 0 ? 'Lobby' : 'Floor ' + currentFloor);
+    }, 600);
+  } else {
+    startAutoCloseTimer();
+  }
+}
+
+function manualCloseDoors() {
+  if (isMoving) return;
+  resetInactivityTimer();
+  playButtonClick();
+  if (doorsAreOpen) {
+    speak('Doors closing.');
+    setDirectionText('Doors closing', 'doors-msg');
+    setTimeout(() => {
+      closeDoors();
+      setDirectionText(currentFloor === 0 ? 'Lobby' : 'Floor ' + currentFloor);
+    }, 600);
+  }
+}
+
+// ===== BUG OVERLAY =====
+function showBugOverlay(floor) {
+  clearAutoCloseTimer();
+  const overlay = document.getElementById('bug-overlay');
+  const floorNum = document.getElementById('bug-floor-num');
+  const bugDisplay = document.getElementById('bug-display');
+  const countText = document.getElementById('bug-count-text');
+  const bugSet = BUG_SETS[(floor - 1) % BUG_SETS.length];
+
+  floorNum.textContent = floor;
+  bugDisplay.innerHTML = '';
+
+  for (let i = 0; i < floor; i++) {
+    const span = document.createElement('span');
+    span.className = 'bug-item';
+    span.textContent = bugSet.emoji;
+    span.style.animationDelay = (i * 0.25) + 's';
+    bugDisplay.appendChild(span);
+    if (i < floor - 1) bugDisplay.appendChild(document.createTextNode(' '));
+  }
+
+  countText.innerHTML = `Count the ${bugSet.name}! <strong>${floor}</strong> ${bugSet.name}!`;
+  overlay.classList.add('show');
+}
+
+function dismissBugOverlay() {
+  document.getElementById('bug-overlay').classList.remove('show');
+  resetInactivityTimer();
+  startAutoCloseTimer();
+}
+
+// ===== CONFETTI =====
+function spawnConfetti() {
+  const container = document.getElementById('confetti-container');
+  const colors = ['#FF6B35', '#C8A84E', '#4CAF50', '#FFD700', '#E91E63', '#4A90D9'];
+  for (let i = 0; i < 25; i++) {
+    const c = document.createElement('div');
+    c.className = 'confetti';
+    c.style.left = (Math.random() * 100) + '%';
+    c.style.top = '-10px';
+    c.style.background = colors[Math.floor(Math.random() * colors.length)];
+    c.style.borderRadius = Math.random() > 0.5 ? '50%' : '2px';
+    c.style.width = (6 + Math.random() * 8) + 'px';
+    c.style.height = (6 + Math.random() * 8) + 'px';
+    c.style.animationDelay = (Math.random() * 0.6) + 's';
+    c.style.animationDuration = (1.2 + Math.random() * 1) + 's';
+    container.appendChild(c);
+    setTimeout(() => c.remove(), 3000);
+  }
+}
+
+// ===== INIT =====
+initSettings();
+resetInactivityTimer();
+</script>
+</body>
+</html>
